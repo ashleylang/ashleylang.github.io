@@ -111,6 +111,11 @@ document.querySelectorAll('.photo img').forEach(function (img) {
     tips.push({ x: w + 4, y: h * .12, a: P * .62, tgt: P / 2, grav: .03, w: 3.4, v: 1.25, gen: 0, fine: false, life: 480, bp: 1.4 });
     // 6: another from the right edge, about three quarters of the way down
     tips.push({ x: w + 4, y: h * .75, a: P * .9, tgt: P / 2, grav: .035, w: 3.2, v: 1.2, gen: 0, fine: false, life: 380, bp: 1.3, branchAt: 300 });
+    // 7 and 8: down the left margin, so the left side grows as richly as the right
+    tips.push({ x: -4, y: h * .16, a: P / 2 - .45, tgt: P / 2 - .2, grav: .04, w: 3.4, v: 1.25, gen: 0, fine: false, life: 420, bp: 1.4 });
+    tips.push({ x: -4, y: h * .5, a: P / 2 - .65, tgt: P / 2 - .3, grav: .035, w: 3.0, v: 1.2, gen: 0, fine: false, life: 330, bp: 1.4 });
+    // 9: along the bottom edge, from the left toward the middle
+    tips.push({ x: -4, y: h - 46, a: -.05, tgt: 0, lane: h - 46, grav: .05, wob: .1, w: 3.4, v: 1.2, gen: 0, fine: false, life: 470, bp: 1.3 });
     tips.forEach(function (t, k) { t.r = mulberry(7001 + k * 131); });
   }
 
@@ -130,7 +135,7 @@ document.querySelectorAll('.photo img').forEach(function (img) {
         if (t.fine) {
           t.a += rn(t, -.5, .5);                                     // hyphae wander in any direction
         } else {
-          var tg = t.lane ? Math.max(-.45, Math.min(.45, (t.lane - t.y) * .03)) : t.tgt;   // a lane keeps the top root hovering near the text
+          var tg = t.lane ? (t.laneDir ? t.laneDir + Math.max(-.45, Math.min(.45, (t.y - t.lane) * .03)) : Math.max(-.45, Math.min(.45, (t.lane - t.y) * .03))) : t.tgt;   // a lane keeps the top root hovering near the text
           var dg = Math.atan2(Math.sin(tg - t.a), Math.cos(tg - t.a));
           var wb = t.wob || .17;
           t.a = noUp(t.a + rn(t, -wb, wb) + dg * t.grav + Math.sin((t.life + t.x) * .06) * .035);
@@ -162,38 +167,40 @@ document.querySelectorAll('.photo img').forEach(function (img) {
         }
         t.w = Math.max(t.fine ? .45 : .7, t.w * (t.fine ? .995 : .9975));
         // side roots: only into open soil, and only where they have room to grow
-        if (!t.fine && t.life > 40 && dens < 8 && t.r() < (t.gen < 2 ? .03 : .016) * t.bp) {
-          var side = t.r() < .5 ? -1 : 1;
+        t.since = (t.since || 0) + t.v * 2.2;
+        if (!t.gap) t.gap = 80 + t.r() * 70;
+        var forced = t.gen < 2 && t.since > t.gap;      // a long bare stretch: grow a branch, alternating sides
+        if (!t.fine && t.life > 40 && dens < 8 && (forced || t.r() < (t.gen < 2 ? .03 : .016) * t.bp)) {
+          var side = forced ? (t.flip = -(t.flip || (t.r() < .5 ? -1 : 1))) : (t.r() < .5 ? -1 : 1);
           var ba = noUp(t.a + side * rn(t, .5, 1.3));
           if (clearOf(t.x + Math.cos(ba) * 60, t.y + Math.sin(ba) * 60)) {
+            t.since = 0; t.gap = 80 + t.r() * 70;
             next.push({ x: t.x, y: t.y, a: ba, tgt: Math.PI / 2, grav: .035, w: t.w * rn(t, .5, .7), v: t.v * rn(t, .85, 1),
                         gen: t.gen + 1, fine: false, life: t.life * rn(t, .4, .65), bp: Math.max(.9, t.bp * .8), r: mulberry((t.r() * 4294967296) | 0) });
           }
         }
         // hyphae: fine strands from thin tips, free to go in any direction
-        if (!t.fine && t.w < 1.8 && dens < 8 && t.r() < .05) {
+        if (!t.fine && t.w < 1.8 && dens < 8 && t.r() < .03) {
           next.push({ x: t.x, y: t.y, a: t.r() * 6.283, w: .7, v: .55, gen: 9, fine: true, life: rn(t, 14, 36), bp: 0, r: mulberry((t.r() * 4294967296) | 0) });
         }
       }
       if (t.life > 0 && t.x > -80 && t.x < w + 80 && t.y < h + 40) next.push(t);
     }
-    tips = next.length > 420 ? next.slice(0, 420) : next;
+    tips = next.length > 700 ? next.slice(0, 700) : next;
   }
 
-  function draw() {
-    ctx.clearRect(0, 0, w, h);
+  var drawn = 0;
+  function drawRange(a, b) {
     var root = css('--root', '#cbb99f'), fine = css('--hypha', 'rgba(181,99,47,.6)');
     ctx.lineCap = 'round';
-    for (var i = 0; i < segs.length; i++) {
+    for (var i = a; i < b; i++) {
       var g = segs[i];
       ctx.strokeStyle = g.f ? fine : root; ctx.lineWidth = g.w;
       ctx.beginPath(); ctx.moveTo(g.x1, g.y1); ctx.lineTo(g.x2, g.y2); ctx.stroke();
     }
-    ctx.fillStyle = fine;
-    for (var k = 0; k < tips.length; k++) {
-      if (!tips[k].fine && tips[k].gen < 2) { ctx.beginPath(); ctx.arc(tips[k].x, tips[k].y, 1.8, 0, 6.283); ctx.fill(); }
-    }
+    drawn = b;
   }
+  function draw() { ctx.clearRect(0, 0, w, h); drawRange(0, segs.length); }
 
   // Growth runs on the clock, not the frame rate: about 50 growth steps a second (the original pace was 30)
   var last = 0, acc = 0, SPS = 50;
@@ -202,7 +209,7 @@ document.querySelectorAll('.photo img').forEach(function (img) {
     acc += Math.min(100, ts - last) * SPS / 1000; last = ts;
     var did = false;
     while (acc >= 1 && tips.length) { step(); acc--; did = true; }
-    if (did) draw();
+    if (did) drawRange(drawn, segs.length);   // only the new bits, so a big root system stays smooth
     if (tips.length) raf = requestAnimationFrame(frame);
   }
 
@@ -215,7 +222,7 @@ document.querySelectorAll('.photo img').forEach(function (img) {
     canvas.width = w * dpr; canvas.height = h * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     measure(); seed();
-    if (animate && !reduce) { last = 0; acc = 0; raf = requestAnimationFrame(frame); return; }
+    if (animate && !reduce) { ctx.clearRect(0, 0, w, h); drawn = 0; last = 0; acc = 0; raf = requestAnimationFrame(frame); return; }
     var guard = 0; while (tips.length && guard++ < 6000) step();
     draw();
   }
