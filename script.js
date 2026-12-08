@@ -40,7 +40,7 @@ document.querySelectorAll('.photo img').forEach(function (img) {
   var ctx = canvas.getContext('2d');
   var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   var dpr = Math.min(window.devicePixelRatio || 1, 2);
-  var w, h, segs, tips, raf, avoid = [], rng, mobile = false, sn = 0, drawn = 0, cx = 0, cy = 0, T = 1;
+  var w, h, segs, tips, raf, avoid = [], rng, mobile = false, sn = 0, drawn = 0, cx = 0, cy = 0, T = 1, nid = 0;
   var DUR = 3400;   // the whole growth animation plays in about three and a half seconds
 
   // Seeded generator: the same roots grow every time the page opens
@@ -75,7 +75,30 @@ document.querySelectorAll('.photo img').forEach(function (img) {
   function gi(x, y) { var cx = Math.floor(x / CELL), cy = Math.floor(y / CELL); return (cx < 0 || cy < 0 || cx >= gw || cy >= gh) ? -1 : cy * gw + cx; }
   function density(x, y) { var i = gi(x, y); return i < 0 ? 0 : grid[i]; }
 
+  // Buffer between roots: every root point is indexed, and a root turns away from (or stops at) any point
+  // belonging to a root that is not its own parent, child or ancestor
+  var BUF = 13, PC = 16, pgw, pgh, pts;
+  function kin(a, b) { for (var i = Math.min(a.length, b.length) - 1; i >= 0; i--) if (a[i] !== b[i]) return false; return true; }
+  function blocked(x, y, path, d) {
+    var cx0 = Math.floor(x / PC), cy0 = Math.floor(y / PC);
+    for (var j = cy0 - 1; j <= cy0 + 1; j++) for (var i = cx0 - 1; i <= cx0 + 1; i++) {
+      if (i < 0 || j < 0 || i >= pgw || j >= pgh) continue;
+      var c = pts[j * pgw + i]; if (!c) continue;
+      for (var k = 0; k < c.length; k++) {
+        var p = c[k];
+        if (Math.abs(p.x - x) < d && Math.abs(p.y - y) < d && Math.hypot(p.x - x, p.y - y) < d && !kin(p.o, path)) return true;
+      }
+    }
+    return false;
+  }
+  function reg(x, y, path) {
+    var i = Math.floor(x / PC), j = Math.floor(y / PC);
+    if (i < 0 || j < 0 || i >= pgw || j >= pgh) return;
+    (pts[j * pgw + i] || (pts[j * pgw + i] = [])).push({ x: x, y: y, o: path });
+  }
+
   function seed() {
+    nid = 0; pgw = Math.ceil(w / PC) + 1; pgh = Math.ceil(h / PC) + 1; pts = new Array(pgw * pgh);
     rng = mulberry(20241111);
     segs = []; tips = [];
     gw = Math.ceil(w / CELL) + 1; gh = Math.ceil(h / CELL) + 1; grid = new Uint8Array(gw * gh);
@@ -92,7 +115,7 @@ document.querySelectorAll('.photo img').forEach(function (img) {
         { x: -4, y: h * .62, a: .35, w: 3.0, v: 1.2, life: 340, bp: 1.5 },
         { x: w + 4, y: h * .82, a: P * .85, w: 3.0, v: 1.2, life: 300, bp: 1.4 }
       ];
-      M.forEach(function (t, k) { t.tgt = P / 2; t.grav = .03; t.gen = 0; t.fine = false; t.r = mulberry(7001 + k * 131); tips.push(t); });
+      M.forEach(function (t, k) { t.path = [++nid]; t.tgt = P / 2; t.grav = .03; t.gen = 0; t.fine = false; t.r = mulberry(7001 + k * 131); tips.push(t); });
       return;
     }
     var minX = Infinity, maxX = 0, minY = Infinity, maxY = 0;
@@ -101,18 +124,18 @@ document.querySelectorAll('.photo img').forEach(function (img) {
     cx = (minX + maxX) / 2; cy = (minY + maxY) / 2;
     // Roots start all around the edges of the hero and grow inward toward the text
     var starts = [
-      [.10, -4], [.45, -4], [.80, -4],
-      [-4, .30], [-4, .74],
-      [1.003, .18], [1.003, .50], [1.003, .82],
-      [.15, 1.02], [.50, 1.02], [.85, 1.02]
+      [.06, -4], [.26, -4], [.46, -4], [.66, -4], [.86, -4],
+      [-4, .16], [-4, .42], [-4, .70], [-4, .92],
+      [1.003, .12], [1.003, .36], [1.003, .60], [1.003, .84],
+      [.10, 1.02], [.34, 1.02], [.58, 1.02], [.80, 1.02], [.97, 1.02]
     ];
-    var widths = [3.6, 3.0, 3.8, 3.2, 2.8, 3.6, 3.2, 3.8, 3.0, 3.4, 3.6];
+    var widths = [3.6, 3.0, 3.8, 3.2, 2.8, 3.6, 3.2, 3.8, 3.0, 3.4, 3.6, 3.0, 3.4, 3.2, 3.8, 3.0, 3.6, 3.2];
     starts.forEach(function (p, k) {
       var x = p[0] < 0 ? p[0] : p[0] * w, y = p[1] < 0 ? p[1] : p[1] <= 1.003 ? p[1] * h : p[1] * h;
       if (p[0] === 1.003) x = w + 4;
       if (p[1] === 1.02) y = h + 4;
       var a = Math.atan2(cy - y, cx - x) + ((k * 37) % 11 - 5) * .04;
-      tips.push({ x: x, y: y, a: a, tgt: a, toward: true, grav: .05, w: widths[k], v: 1.15 + (k % 4) * .04, gen: 0, fine: false, life: 340 + (k % 5) * 25, bp: .7 });
+      tips.push({ x: x, y: y, a: a, tgt: a, toward: true, grav: .05, w: widths[k], v: 1.15 + (k % 4) * .04, gen: 0, fine: false, life: 340 + (k % 5) * 25, bp: 1.1, path: [++nid] });
     });
     tips.forEach(function (t, k) { t.r = mulberry(7001 + k * 131); });
   }
@@ -159,9 +182,29 @@ document.querySelectorAll('.photo img').forEach(function (img) {
         var nx = t.x + Math.cos(t.a) * t.v * 2.2, ny = t.y + Math.sin(t.a) * t.v * 2.2;
         if (!t.fine && ny < 6 && Math.sin(t.a) < 0) { t.a = -t.a; ny = t.y + Math.sin(t.a) * t.v * 2.2; }
         if (!clearOf(nx, ny)) { t.life = 0; break; }
+        if (t.fine) {
+          if (blocked(nx, ny, t.path, 4)) { t.life = 0; break; }
+        } else {
+          // look a little way ahead and ease away from neighbouring roots; steer harder if one is right in front
+          var la = 15;
+          if (blocked(t.x + Math.cos(t.a) * la, t.y + Math.sin(t.a) * la, t.path, BUF)) {
+            var sd = blocked(t.x + Math.cos(t.a + .6) * la, t.y + Math.sin(t.a + .6) * la, t.path, BUF) ? -1 : 1;
+            t.a = lim(t, t.a + sd * .22);
+            nx = t.x + Math.cos(t.a) * t.v * 2.2; ny = t.y + Math.sin(t.a) * t.v * 2.2;
+          }
+          if (blocked(nx, ny, t.path, BUF)) {
+            var ok = false, tr = [.4, -.4, .8, -.8, 1.2, -1.2];
+            for (var q2 = 0; q2 < tr.length; q2++) {
+              var a2 = lim(t, t.a + tr[q2]), x2 = t.x + Math.cos(a2) * t.v * 2.2, y2 = t.y + Math.sin(a2) * t.v * 2.2;
+              if (clearOf(x2, y2) && !blocked(x2, y2, t.path, BUF)) { t.a = a2; nx = x2; ny = y2; ok = true; break; }
+            }
+            if (!ok) { t.life = 0; break; }
+          }
+        }
         var dens = density(nx, ny);
         if (!t.fine && t.gen > 0 && !t.free && dens > 14) { t.life = 0; break; }   // starting roots never stop for crowding          // retire a root that runs into a crowded patch
         segs.push({ x1: t.x, y1: t.y, x2: nx, y2: ny, w: t.w, f: t.fine, s: sn });
+        if (!t.fine) reg(nx, ny, t.path);
         var gix = gi(nx, ny); if (gix >= 0 && !t.fine && grid[gix] < 255) grid[gix]++;
         t.x = nx; t.y = ny; t.life--;
         // one planned branch: a small root that heads left and a little up, toward the buttons
@@ -175,14 +218,14 @@ document.querySelectorAll('.photo img').forEach(function (img) {
         if (!t.fine && t.life > 40 && dens < 8 && t.r() < (t.gen < 2 ? .03 : .016) * t.bp) {
           var side = t.r() < .5 ? -1 : 1;
           var ba = lim(t, t.a + side * rn(t, .5, 1.3));
-          if (clearOf(t.x + Math.cos(ba) * 60, t.y + Math.sin(ba) * 60)) {
-            next.push({ x: t.x, y: t.y, a: ba, tgt: Math.PI / 2, toward: t.toward, grav: .035, w: t.w * rn(t, .5, .7), v: t.v * rn(t, .85, 1),
+          if (clearOf(t.x + Math.cos(ba) * 60, t.y + Math.sin(ba) * 60) && !blocked(t.x + Math.cos(ba) * 24, t.y + Math.sin(ba) * 24, t.path, BUF)) {
+            next.push({ x: t.x, y: t.y, a: ba, tgt: Math.PI / 2, toward: t.toward, path: t.path.concat([++nid]), grav: .035, w: t.w * rn(t, .5, .7), v: t.v * rn(t, .85, 1),
                         gen: t.gen + 1, fine: false, life: t.life * rn(t, .4, .65), bp: Math.max(.9, t.bp * .8), r: mulberry((t.r() * 4294967296) | 0) });
           }
         }
         // hyphae: fine strands from thin tips, free to go in any direction
         if (!t.fine && t.w < 1.8 && dens < 8 && t.r() < .05) {
-          next.push({ x: t.x, y: t.y, a: t.r() * 6.283, w: .7, v: .55, gen: 9, fine: true, life: rn(t, 14, 36), bp: 0, r: mulberry((t.r() * 4294967296) | 0) });
+          next.push({ x: t.x, y: t.y, path: t.path, a: t.r() * 6.283, w: .7, v: .55, gen: 9, fine: true, life: rn(t, 14, 36), bp: 0, r: mulberry((t.r() * 4294967296) | 0) });
         }
       }
       if (t.life > 0 && t.x > -80 && t.x < w + 80 && t.y < h + 40) next.push(t);
