@@ -100,8 +100,8 @@ document.querySelectorAll('.photo img').forEach(function (img) {
     var leftX = Math.max(8, Math.min(minX * .5, minX - 14));
     var rightX = Math.min(w - 12, maxX + (w - maxX) * .4);
     var P = Math.PI;
-    // 1: top left, runs left to right across the top of the page
-    tips.push({ x: -4, y: 54, a: .05, tgt: 0, lane: 56, grav: .05, wob: .1, w: 3.6, v: 1.15, gen: 0, fine: false, life: 800, bp: .55 });
+    // 1: enters at the top left and drifts up and off the top of the page, the way a root would if nothing confined it
+    tips.push({ x: -4, y: 74, a: -.3, tgt: -.45, drift: true, grav: .05, wob: .05, w: 3.6, v: 1.15, gen: 0, fine: false, life: 700, bp: .8 });
     // 2: small root from the middle top, which finds the text and slides around it
     tips.push({ x: w * .4, y: -4, a: P / 2, tgt: P / 2, grav: .03, w: 2.6, v: 1.1, gen: 0, fine: false, life: 120, bp: .8 });
     // 3 and 4: long roots down the right side, branching freely
@@ -111,6 +111,10 @@ document.querySelectorAll('.photo img').forEach(function (img) {
     tips.push({ x: w + 4, y: h * .12, a: P * .62, tgt: P / 2, grav: .03, w: 3.4, v: 1.25, gen: 0, fine: false, life: 480, bp: 1.4 });
     // 6: another from the right edge, about three quarters of the way down
     tips.push({ x: w + 4, y: h * .75, a: P * .9, tgt: P / 2, grav: .035, w: 3.2, v: 1.2, gen: 0, fine: false, life: 380, bp: 1.3, branchAt: 300 });
+    // top edge: roots come in from the top to fill the space the first root leaves behind
+    tips.push({ x: w * .2, y: -4, a: P / 2 + .12, tgt: P / 2, grav: .03, w: 2.8, v: 1.15, gen: 0, fine: false, life: 200, bp: 1.2 });
+    tips.push({ x: w * .62, y: -4, a: P / 2 - .1, tgt: P / 2, grav: .03, w: 3.2, v: 1.2, gen: 0, fine: false, life: 260, bp: 1.3 });
+    tips.push({ x: w * .8, y: -4, a: P / 2 + .05, tgt: P / 2, grav: .03, w: 3.0, v: 1.15, gen: 0, fine: false, life: 220, bp: 1.3 });
     // 7 and 8: down the left margin, so the left side grows as richly as the right
     tips.push({ x: -4, y: h * .16, a: P / 2 - .45, tgt: P / 2 - .2, grav: .04, w: 3.4, v: 1.25, gen: 0, fine: false, life: 420, bp: 1.4 });
     tips.push({ x: -4, y: h * .5, a: P / 2 - .65, tgt: P / 2 - .3, grav: .035, w: 3.0, v: 1.2, gen: 0, fine: false, life: 330, bp: 1.4 });
@@ -152,7 +156,7 @@ document.querySelectorAll('.photo img').forEach(function (img) {
           }
         }
         var nx = t.x + Math.cos(t.a) * t.v * 2.2, ny = t.y + Math.sin(t.a) * t.v * 2.2;
-        if (!t.fine && ny < 6 && Math.sin(t.a) < 0) { t.a = -t.a; ny = t.y + Math.sin(t.a) * t.v * 2.2; }
+        if (ny < -8) { t.life = 0; break; }   // roots that drift off the top of the page simply leave it
         if (!clearOf(nx, ny)) { t.life = 0; break; }
         var dens = density(nx, ny);
         if (!t.fine && t.gen > 0 && !t.free && dens > 14) { t.life = 0; break; }   // starting roots never stop for crowding          // retire a root that runs into a crowded patch
@@ -175,7 +179,7 @@ document.querySelectorAll('.photo img').forEach(function (img) {
           var ba = noUp(t.a + side * rn(t, .5, 1.3));
           if (clearOf(t.x + Math.cos(ba) * 60, t.y + Math.sin(ba) * 60)) {
             t.since = 0; t.gap = 80 + t.r() * 70;
-            next.push({ x: t.x, y: t.y, a: ba, tgt: Math.PI / 2, grav: .035, w: t.w * rn(t, .5, .7), v: t.v * rn(t, .85, 1),
+            next.push({ x: t.x, y: t.y, a: ba, tgt: t.drift ? t.tgt : Math.PI / 2, drift: t.drift, grav: t.drift ? .05 : .035, w: t.w * rn(t, .5, .7), v: t.v * rn(t, .85, 1),
                         gen: t.gen + 1, fine: false, life: t.life * rn(t, .4, .65), bp: Math.max(.9, t.bp * .8), r: mulberry((t.r() * 4294967296) | 0) });
           }
         }
